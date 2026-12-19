@@ -6,6 +6,7 @@ import { pctShort, SPLIT_GROUP_SHORT } from '@/src/lib/incomeSplit';
 import { splitBar } from '@/src/lib/incomeSplitView';
 import { monthName, sameMonth } from '@/src/lib/splitMonth';
 import { formatRM } from '@/src/lib/money';
+import { periodRangeLabel } from '@/src/lib/splitPeriod';
 import type { IncomeSplit } from '@/src/types';
 import { Money } from '../ui/Money';
 import { Pressable } from '../ui/Pressable';
@@ -13,13 +14,13 @@ import { Skeleton } from '../ui/Skeleton';
 import { Text } from '../ui/Text';
 import { PartDot, SplitBar } from './SplitBar';
 
-const CELL = 128;
+const CELL = 140;
 const GAP = 8;
 const PARTS = ['needs', 'wants', 'invest'] as const;
 
 /**
  * Income split · the last months side by side: income, a mini bar and Needs /
- * Wants / Invest & save against their targets. Tap a month to open it. Phone:
+ * Wants / Savings against their targets. Tap a month to open it. Phone:
  * scrolls sideways, kept on the selected month; tablet: one row.
  */
 export function SplitHistoryStrip({ months, selected, onSelect, masked, phone }: {
@@ -61,11 +62,12 @@ function HistoryCell({ month, split, loading, selected, masked, onPress, width }
   const bar = split ? splitBar(split) : null;
   const b = split?.buckets ?? null;
   const name = monthName(month);
+  const range = split ? periodRangeLabel(split.period) : null;
   const label = !split
     ? `${name}, loading`
     : !b
-      ? `${name}, no income`
-      : `${name}${masked ? '' : `, income ${formatRM(split.income)}`}, ${PARTS.map((p) => `${SPLIT_GROUP_SHORT[p]} ${pctShort(b[p].pct)} of ${split.targets[p]}% guide`).join(', ')}`;
+      ? `${name}, ${range}, no income recorded`
+      : `${name}, ${range}${split.period.inProgress ? ', in progress' : ''}${masked ? '' : `, income ${formatRM(split.income)}`}${split.state === 'overspent' ? ', overspent' : ''}, ${PARTS.map((p) => `${SPLIT_GROUP_SHORT[p]} ${pctShort(b[p].pct)} of ${split.targets[p]}% guide`).join(', ')}`;
   return (
     <Pressable
       accessibilityRole="button"
@@ -78,7 +80,10 @@ function HistoryCell({ month, split, loading, selected, masked, onPress, width }
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <Text variant="label-sm" weight={600}>{monthName(month, 'short')}</Text>
+      <View>
+        <Text variant="label-sm" weight={600}>{monthName(month, 'short')}{split?.state === 'overspent' ? ' · over' : ''}</Text>
+        {range ? <Text variant="caption" weight={400} tone="muted" tabular>{range}</Text> : null}
+      </View>
       {loading && !split ? (
         <>
           <Skeleton width="80%" height={18} />
@@ -97,7 +102,7 @@ function HistoryCell({ month, split, loading, selected, masked, onPress, width }
         </>
       ) : (
         <>
-          <Text variant="label-sm" weight={400} tone="muted">No income</Text>
+          <Text variant="label-sm" weight={400} tone="muted">No income recorded</Text>
           <View style={{ height: 8, borderRadius: 9999, borderWidth: 1, borderStyle: 'dashed', borderColor: colors['on-surface-variant'] + '55' }} />
         </>
       )}

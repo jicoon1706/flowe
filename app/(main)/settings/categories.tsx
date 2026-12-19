@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Pen, Plus, Tag } from 'lucide-react-native';
+import { Check, ChevronDown, Pen, Plus, Tag } from 'lucide-react-native';
 import { colors, radius } from '@/theme/tokens';
 import { expenseCategories, incomeCategories } from '@/constants/categories';
 import { CUSTOM_ICONS, CUSTOM_ICON_KEYS, categoryIcon, categoryOptions } from '@/constants/categoryIcons';
@@ -18,7 +18,16 @@ import { useAuth } from '@/context/AuthContext';
 import { useCustomCategories } from '@/src/hooks/useCustomCategories';
 import { useTransactions } from '@/src/hooks/useTransactions';
 import { useBreakpoint } from '@/src/hooks/useBreakpoint';
-import type { CustomCategory } from '@/src/types';
+import { useCategoryGroups } from '@/src/hooks/useCategoryGroups';
+import { DEFAULT_SPLIT_TARGETS } from '@/src/lib/incomeSplit';
+import type { CustomCategory, SplitGroup } from '@/src/types';
+
+const BUCKETS: { value: SplitGroup; label: string; hint: string }[] = [
+  { value: 'needs', label: 'Needs', hint: 'Bills, food, transport, health' },
+  { value: 'wants', label: 'Wants', hint: 'Shopping, entertainment, extras' },
+  { value: 'savings', label: 'Savings', hint: 'Investments and money put aside' },
+];
+const BUCKET_LABEL: Record<SplitGroup, string> = { needs: 'Needs', wants: 'Wants', savings: 'Savings' };
 
 type Kind = 'expense' | 'income';
 
@@ -50,7 +59,21 @@ export default function CategoriesScreen() {
     for (const t of transactions) if (t.category && t.type === kind) u[t.category] = (u[t.category] ?? 0) + 1;
     return u;
   }, [transactions, kind]);
-  const options = categoryOptions(kind === 'expense' ? expenseCategories : incomeCategories, custom, kind, usage);
+  const listed = categoryOptions(kind === 'expense' ? expenseCategories : incomeCategories, custom, kind, usage);
+  // Income split: every expense category has a bucket (none → Wants); one that only exists on
+  // transactions (its custom category was deleted) is listed too, so it can still be moved.
+  const split = useCategoryGroups(kind === 'expense');
+  const orphans = kind === 'expense'
+    ? split.seen.filter((c) => !listed.some((o) => o.value === c)).map((c) => ({ value: c, label: c, icon: Tag, custom: false }))
+    : [];
+  const options = [...listed, ...orphans];
+  const [bucketFor, setBucketFor] = useState<{ category: string; label: string } | null>(null);
+  const setBucket = async (category: string, label: string, group: SplitGroup) => {
+    setBucketFor(null);
+    const res = await split.save([{ category, group }], split.targets ?? DEFAULT_SPLIT_TARGETS);
+    if (!res.ok) { toast.failure('Couldn’t change the bucket', { label: 'Retry', onPress: () => { setBucket(category, label, group); } }); return; }
+    toast.success(`${label} counts as ${BUCKET_LABEL[group]}`);
+  };
 
   const open = (row: CustomCategory | null) => {
     setName(row?.name ?? '');
@@ -147,13 +170,53 @@ export default function CategoriesScreen() {
               value={`${n} this month`}
               icon={o.icon ?? Tag}
               onPress={row ? () => open(row) : undefined}
-              right={row ? <Pen size={18} color={colors['on-surface-variant']} strokeWidth={1.75} /> : undefined}
+              right={kind === 'expense' || row ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  {kind === 'expense' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${o.label}: ${BUCKET_LABEL[split.groupOf(o.value)]}. Change income split bucket`}
+                      disabled={split.loading || split.saving || !!split.error}
+                      hitSlop={6}
+                      onPress={() => setBucketFor({ category: o.value, label: o.label })}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 36, paddingHorizontal: 12, borderRadius: 9999, backgroundColor: colors['surface-container-high'], opacity: split.loading ? 0.5 : 1 }}
+                    >
+                      <Text variant="label-sm" weight={600}>{BUCKET_LABEL[split.groupOf(o.value)]}</Text>
+                      <ChevronDown size={14} color={colors['on-surface']} strokeWidth={1.75} />
+                    </Pressable>
+                  ) : null}
+                  {row ? <Pen size={18} color={colors['on-surface-variant']} strokeWidth={1.75} /> : null}
+                </View>
+              ) : undefined}
               accessibilityLabel={row ? `Edit ${o.label}` : undefined}
             />
           );
         })}
       </View>
       <Button label="Add category" icon={Plus} onPress={() => open(null)} fullWidth />
+      <Sheet visible={!!bucketFor} onClose={() => setBucketFor(null)}>
+        <View style={{ gap: 8 }}>
+          <Text variant="label-lg" size={17} accessibilityRole="header">{bucketFor?.label} counts towards</Text>
+          {BUCKETS.map((b) => {
+            const on = !!bucketFor && split.groupOf(bucketFor.category) === b.value;
+            return (
+              <Pressable
+                key={b.value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                onPress={() => { if (bucketFor) setBucket(bucketFor.category, bucketFor.label, b.value); }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: on ? colors['surface-container'] : 'transparent' }}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant="label-lg">{b.label}</Text>
+                  <Text variant="label-sm" weight={400} tone="muted">{b.hint}</Text>
+                </View>
+                {on ? <Check size={18} color={colors['on-surface']} strokeWidth={1.75} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      </Sheet>
     </SettingsScreen>
   );
 }

@@ -314,6 +314,9 @@ export interface Settings {
   split_needs_pct: number;
   split_wants_pct: number;
   split_invest_pct: number;
+  /** Income split grouping and usual pay day. Migration 20261213. */
+  split_period_mode: SplitPeriodMode;
+  split_pay_day: number;
   created_at: string;
   updated_at: string;
 }
@@ -408,17 +411,45 @@ export interface NetWorthBreakdown {
 
 // ─── Desktop L · Income split (migrations 20261123c, 20261123e) ───
 
-export type SplitGroup = 'needs' | 'wants' | 'skip';
+/** The bucket an expense category counts towards (migration 20261213: Skip is gone). */
+export type SplitGroup = 'needs' | 'wants' | 'savings';
+/** What category_groups / income_split_history may still hold: 'skip' from before 20261213, read as Wants. */
+export type StoredSplitGroup = SplitGroup | 'skip';
 
-/** category_groups row: which group an expense category counts towards. No row = skip. */
+/** category_groups row: which bucket an expense category counts towards. No row = Wants. */
 export interface CategoryGroup {
   id: string;
   user_id: string;
   /** transactions.category: a built-in slug ('food') or a custom category's name. */
   category: string;
-  split_group: SplitGroup;
+  split_group: StoredSplitGroup;
   created_at: string;
   updated_at: string;
+}
+
+/** How the split groups transactions: by pay cycle (salary to salary) or by calendar month. */
+export type SplitPeriodMode = 'pay_cycle' | 'calendar';
+
+/** settings.split_period_mode / split_pay_day (migration 20261213). */
+export interface SplitPeriodSettings {
+  mode: SplitPeriodMode;
+  /** Usual pay day, 1–31: projects a period's start until its salary lands. */
+  payDay: number;
+}
+
+/** The dates one split covers. */
+export interface SplitPeriodInfo {
+  /** The month the period funds, 'YYYY-MM-01' (salary on 27 Nov → '2026-12-01'). */
+  month: string;
+  /** First day, 'YYYY-MM-DD'. */
+  start: string;
+  /** Last day, inclusive, 'YYYY-MM-DD'. */
+  end: string;
+  mode: SplitPeriodMode;
+  /** No salary has landed for it: the start is the usual pay day. */
+  projected: boolean;
+  /** Today falls inside it. */
+  inProgress: boolean;
 }
 
 export interface SplitTargets {
@@ -429,7 +460,7 @@ export interface SplitTargets {
 
 export interface SplitBucket {
   amount: number;
-  /** % of the month's income, 1 dp. */
+  /** % of the period's income (of total outflow when overspent), 1 dp. */
   pct: number;
 }
 
@@ -448,19 +479,29 @@ export interface IncomeSplitRow {
 
 export type IncomeSplitSuggestion =
   | { kind: 'invest_below_target'; amount: number; target_pct: number; current_pct: number; target_amount: number }
-  | { kind: 'unassigned'; amount: number; pct: number }
+  | { kind: 'unspent'; amount: number; pct: number }
   | { kind: 'needs_over_target'; category: string; amount: number; pct: number; target_pct: number }
   | { kind: 'wants_over_target'; category: string; amount: number; pct: number; target_pct: number };
 
-/** income_split(p_month) (migration 20261123e): the one monthly split computation. */
+/**
+ * One period's split (lib/splitPeriod computeIncomeSplit). Every transaction
+ * is Needs, Wants or Investments & savings; income not spent by the period's
+ * end counts as savings ("Savings (unspent)").
+ */
 export interface IncomeSplit {
-  /** 'YYYY-MM-01'. */
+  /** The period's month, 'YYYY-MM-01'. */
   month: string;
+  period: SplitPeriodInfo;
   state: 'empty' | 'ok' | 'overspent';
   income: number;
+  /** Needs + Wants + money moved to savings. */
+  outflow: number;
   targets: SplitTargets;
-  /** Null when state is 'empty'. The four pcts add up to exactly 100.0. */
-  buckets: { needs: SplitBucket; wants: SplitBucket; invest: SplitBucket; left: SplitBucket } | null;
+  /**
+   * Null when state is 'empty'. % of income, or of outflow when overspent.
+   * needs + wants + invest add up to exactly 100.0; invest = saved + unspent.
+   */
+  buckets: { needs: SplitBucket; wants: SplitBucket; invest: SplitBucket; saved: SplitBucket; unspent: SplitBucket } | null;
   rows: IncomeSplitRow[];
   /** At most 3, in rule order. */
   suggestions: IncomeSplitSuggestion[];

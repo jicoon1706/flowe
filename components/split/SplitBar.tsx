@@ -3,12 +3,12 @@ import { chart, colors } from '@/theme/tokens';
 import type { SplitBarModel, SplitPart } from '@/src/lib/incomeSplitView';
 import { Text } from '../ui/Text';
 
-/** Fill per part: the chart's monochrome blues; Left over is grey with a hairline. */
+/** Fill per part: the chart's monochrome blues; Savings (unspent) is a lighter shade of the Savings fill. */
 export function partFill(part: SplitPart): ViewStyle {
   if (part === 'needs') return { backgroundColor: chart[0] };
   if (part === 'wants') return { backgroundColor: chart[1] };
   if (part === 'invest') return { backgroundColor: chart[2] };
-  return { backgroundColor: colors['surface-container-high'], borderWidth: 1, borderColor: colors['on-surface-variant'] + '55' };
+  return { backgroundColor: chart[2], opacity: 0.4 };
 }
 
 /**

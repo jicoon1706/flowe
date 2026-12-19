@@ -23,8 +23,10 @@ import { useBreakpoint } from '@/src/hooks/useBreakpoint';
 import { useIncomeSplit } from '@/src/hooks/useIncomeSplit';
 import { useSplitBounds } from '@/src/hooks/useSplitBounds';
 import { addMonths, historyMonths, monthFromKey, monthKey, monthName, pickerMonths, resolveMonth, sameMonth, stepState } from '@/src/lib/splitMonth';
-import { guideLabel, incomeUsedPct, overspentBy, pct1, pctShort, SPLIT_DISCLAIMER, SPLIT_GROUP_LABEL, SPLIT_GROUP_SHORT, suggestionCopy } from '@/src/lib/incomeSplit';
-import { groupNote, rowName, splitBar, type SplitPart } from '@/src/lib/incomeSplitView';
+import { guideLabel, incomeUsedPct, overspentBy, pct1, pctShort, SPLIT_DISCLAIMER, SPLIT_GROUP_LABEL, SPLIT_GROUP_SHORT, splitGuideHelp, suggestionCopy } from '@/src/lib/incomeSplit';
+import { periodRangeLabel } from '@/src/lib/splitPeriod';
+import { HelpTip } from '@/components/split/HelpTip';
+import { groupNote, rowName, splitBar } from '@/src/lib/incomeSplitView';
 import { formatRM } from '@/src/lib/money';
 import type { IncomeSplit, IncomeSplitRow } from '@/src/types';
 
@@ -34,8 +36,9 @@ const label = (c: string) => expenseCategories.find((x) => x.id === c)?.name ?? 
 
 /**
  * cashflow/split (spec §5.4.5; mo-split / t-mo-split, -bucket, -over, -empty): the
- * month's income split. Hero with the 100% bar, four group cards (tap one to
- * filter), All categories, Suggestions; Edit groups in the top bar.
+ * period's income split. Hero with the 100% bar, three bucket cards (tap one
+ * to filter), All categories, Suggestions; Edit groups in the top bar. A
+ * "month" is a pay cycle by default (lib/splitPeriod), its dates under the name.
  *
  * Month (INCOME-SPLIT-HISTORY.md): `?month=YYYY-MM` is the one source of truth.
  * The stepper, picker, history strip and "Back to this month" replace it in
@@ -69,7 +72,17 @@ export default function IncomeSplitScreen() {
   const over = data ? overspentBy(data) : 0;
   const setMonth = (m: Date) => router.setParams({ month: monthKey(m) });
   const strip = ready ? historyMonths(bounds) : [];
-  const emptyLine = isCurrent ? 'No income logged this month yet.' : `No income logged in ${monthName(month, 'month')}.`;
+  const emptyLine = `No income recorded${data && data.outflow > 0 ? `, ${formatRM(data.outflow)} went out` : ''}.`;
+  const periodLine = data ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: isTablet ? 'flex-start' : 'center' }}>
+      <Text variant="label-sm" weight={400} tone="soft" tabular>{periodRangeLabel(data.period)}</Text>
+      {data.period.inProgress ? (
+        <View style={{ height: 22, paddingHorizontal: 8, borderRadius: 9999, backgroundColor: colors.glass, justifyContent: 'center' }}>
+          <Text variant="caption" weight={600} tone="inverse">In progress</Text>
+        </View>
+      ) : null}
+    </View>
+  ) : null;
 
   // A param outside the bounds (future, or before the first transaction) is rewritten to the month shown.
   useEffect(() => {
@@ -104,6 +117,7 @@ export default function IncomeSplitScreen() {
               <SplitMonthStepper month={month} bounds={ready ? bounds : { earliest: month, latest: bounds.latest }} onChange={setMonth} onPick={() => setPicker(true)} />
               {!isCurrent ? <SplitPastMonthChip month={month} onBack={() => setMonth(bounds.latest)} /> : null}
               <Text variant="body-md" tone="soft" style={{ marginTop: 2 }}>Income · {monthLong}</Text>
+              {periodLine}
               {data ? <View style={{ opacity: stale ? 0.5 : 1 }}><Money amount={data.income} variant="numeric-lg" size={48} on="gradient" smallCurrency masked={locked} /></View> : loading ? <Skeleton width={200} height={48} tone="glass" /> : null}
               {data && over > 0 ? (
                 <View accessibilityRole="text" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 9999, backgroundColor: colors.glass }}>
@@ -122,7 +136,12 @@ export default function IncomeSplitScreen() {
                   <View style={{ alignSelf: 'stretch', backgroundColor: colors.surface, borderRadius: 9999, padding: 4 }}>
                     <SplitBar model={bar} height={14} />
                   </View>
-                  {data ? <Text variant="body-md" size={13} tone="soft">{guideLabel(data.targets)}</Text> : null}
+                  {data ? (
+                    <View style={{ alignItems: 'center', gap: 6 }}>
+                      <Text variant="body-md" size={13} tone="soft">{guideLabel(data.targets)}</Text>
+                      <HelpTip text={splitGuideHelp(data.period.mode)} onGradient />
+                    </View>
+                  ) : null}
                 </>
               ) : null}
             </View>
@@ -135,6 +154,7 @@ export default function IncomeSplitScreen() {
                   {!isCurrent ? <SplitPastMonthChip month={month} onBack={() => setMonth(bounds.latest)} /> : null}
                 </View>
                 <Text variant="body-lg" tone="soft">Income · {monthLong}</Text>
+                {periodLine}
                 {data ? <View style={{ opacity: stale ? 0.5 : 1 }}><Money amount={data.income} variant="numeric-lg" on="gradient" smallCurrency masked={locked} /></View> : loading ? <Skeleton width={240} height={56} tone="glass" /> : null}
               </View>
               {data && data.state !== 'empty' ? (
@@ -145,7 +165,10 @@ export default function IncomeSplitScreen() {
                       <Text variant="body-md" size={13} weight={500} tone="inverse">Overspent {formatRM(over)} · {pctShort(incomeUsedPct(data))} of income used</Text>
                     </View>
                   ) : null}
-                  <Text variant="body-md" size={13} tone="soft">{guideLabel(data.targets)}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+                    <Text variant="body-md" size={13} tone="soft">{guideLabel(data.targets)}</Text>
+                    <HelpTip text={splitGuideHelp(data.period.mode)} onGradient />
+                  </View>
                 </View>
               ) : null}
             </View>
@@ -178,11 +201,11 @@ export default function IncomeSplitScreen() {
         {strip.length > 1 ? <SplitHistoryStrip months={strip} selected={month} onSelect={setMonth} masked={locked} phone={!isTablet} /> : null}
         {loading && !data ? (
           <View style={{ gap: 12 }}>
-            <View style={{ flexDirection: 'row', gap: 12 }}>{[0, 1, 2, 3].map((i) => <View key={i} style={{ flex: 1 }}><Skeleton width="100%" height={112} /></View>)}</View>
+            <View style={{ flexDirection: 'row', gap: 12 }}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1 }}><Skeleton width="100%" height={112} /></View>)}</View>
             <Skeleton width="100%" height={240} />
           </View>
         ) : error && !data ? (
-          <Pressable accessibilityRole="button" onPress={refresh}><Text variant="body-md" tone="meta">Couldn’t load this month · Try again</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={refresh}><Text variant="body-md" tone="meta">Couldn’t load this period · Try again</Text></Pressable>
         ) : data?.state === 'empty' ? (
           <View style={{ opacity: stale ? 0.5 : 1 }}>
             <EmptyBody month={month} phone={!isTablet} past={!isCurrent} onAdd={() => router.push({ pathname: '/add-transaction', params: { type: 'income', nonce: String(Date.now()) } })} />
@@ -202,6 +225,7 @@ function SplitBody({ split, month, selected, onSelect, masked, phone, past }: { 
   const router = useRouter();
   const { accounts } = useAccounts();
   const b = split.buckets!;
+  const over = split.state === 'overspent';
   const rows = useMemo(() => (selected ? split.rows.filter((r) => r.group === selected) : split.rows), [split.rows, selected]);
   const tabungs = accounts.filter((a) => a.type === 'tabung');
   const monthLabel = monthName(month, 'month');
@@ -213,11 +237,24 @@ function SplitBody({ split, month, selected, onSelect, masked, phone, past }: { 
 
   return (
     <View style={{ gap: 12 }}>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Groups" style={{ flexDirection: 'row', flexWrap: phone ? 'wrap' : 'nowrap', gap: phone ? 8 : 12 }}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Groups" style={{ flexDirection: phone ? 'column' : 'row', gap: phone ? 8 : 12 }}>
         {(['needs', 'wants', 'invest'] as const).map((g) => (
-          <GroupCard key={g} half={phone} part={g} amount={b[g].amount} note={groupNote(g, b[g].pct, split.targets[g])} fill={b[g].pct} guide={split.targets[g]} pressed={selected === g} onPress={() => onSelect(selected === g ? null : g)} masked={masked} />
+          <GroupCard
+            key={g}
+            part={g}
+            amount={b[g].amount}
+            note={groupNote(b[g].pct, split.targets[g], over)}
+            extra={g === 'invest' && b.unspent.amount > 0 ? `incl. ${masked ? 'RM •••••' : formatRM(b.unspent.amount)} unspent` : undefined}
+            fill={b[g].pct}
+            unspentFill={g === 'invest' ? b.unspent.pct : 0}
+            guide={split.targets[g]}
+            overspent={over}
+            pressed={selected === g}
+            onPress={() => onSelect(selected === g ? null : g)}
+            masked={masked}
+            phone={phone}
+          />
         ))}
-        <GroupCard half={phone} part="left" title={b.left.amount < 0 ? 'Overspent' : SPLIT_GROUP_LABEL.left} amount={b.left.amount} note={groupNote('left', b.left.pct)} fill={Math.max(0, b.left.pct)} masked={masked} />
       </View>
       <View style={{ flexDirection: phone ? 'column' : 'row', gap: phone ? 12 : 24, alignItems: phone ? 'stretch' : 'flex-start' }}>
         <View style={{ flex: phone ? undefined : 1, minWidth: 0 }}>
@@ -253,7 +290,7 @@ function SplitBody({ split, month, selected, onSelect, masked, phone, past }: { 
               </Pressable>
             );
           })}
-          {rows.length === 0 ? <Text variant="body-md" tone="meta" style={{ paddingVertical: 16 }}>Nothing in this group this month.</Text> : null}
+          {rows.length === 0 ? <Text variant="body-md" tone="meta" style={{ paddingVertical: 16 }}>Nothing in this group this period.</Text> : null}
         </View>
         <View style={{ width: phone ? undefined : 280, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, minHeight: 44 }}>
@@ -285,58 +322,63 @@ function SplitBody({ split, month, selected, onSelect, masked, phone, past }: { 
   );
 }
 
-function GroupCard({ part, title, amount, note, fill, guide, pressed, onPress, masked, half = false }: {
-  part: SplitPart; title?: string; amount: number; note: string; fill: number; guide?: number; pressed?: boolean; onPress?: () => void; masked: boolean;
-  /** Phone: two cards a row (mo-split). */
-  half?: boolean;
+/** A bucket card. Savings shows its unspent part as the lighter shade at the end of its bar. */
+function GroupCard({ part, amount, note, extra, fill, unspentFill = 0, guide, overspent = false, pressed, onPress, masked, phone = false }: {
+  part: Group; amount: number; note: string; extra?: string; fill: number; unspentFill?: number; guide: number; overspent?: boolean; pressed?: boolean; onPress?: () => void; masked: boolean;
+  /** Phone: one card a row, full width. */
+  phone?: boolean;
 }) {
-  const name = title ?? SPLIT_GROUP_LABEL[part];
+  const name = SPLIT_GROUP_LABEL[part];
+  const moved = Math.max(0, fill - unspentFill);
   const body = (
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <PartDot part={part} />
-        <Text variant="label-sm" weight={600} numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Text>
+        <Text variant="label-sm" weight={600} style={{ flexShrink: 1 }}>{name}</Text>
       </View>
       <Money amount={amount} variant="body-lg" size={18} weight={500} masked={masked} />
       <Text variant="caption" tone="muted">{note}</Text>
+      {extra ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <PartDot part="unspent" size={8} />
+          <Text variant="caption" tone="muted">{extra}</Text>
+        </View>
+      ) : null}
       <View style={{ flex: 1 }} />
-      {part === 'left' ? (
-        <View style={{ height: 6, borderRadius: 9999, backgroundColor: colors['surface-container'], overflow: 'hidden' }}>
-          <View style={{ width: `${Math.min(100, fill)}%`, height: 6, backgroundColor: colors['on-surface-variant'] + '55' }} />
+      <View accessible accessibilityRole="image" accessibilityLabel={`${name} ${fill.toFixed(1)}% of ${overspent ? 'spending' : 'income'}${unspentFill > 0 ? `, ${unspentFill.toFixed(1)}% unspent` : ''}, guide ${guide}%`} style={{ height: 6, borderRadius: 9999, backgroundColor: colors['surface-container'] }}>
+        <View style={{ width: `${Math.min(100, fill)}%`, height: 6, borderRadius: 9999, overflow: 'hidden', flexDirection: 'row' }}>
+          <View style={{ width: fill > 0 ? `${(moved / fill) * 100}%` : 0, height: 6, ...partFill(part) }} />
+          {unspentFill > 0 ? <View style={{ flex: 1, height: 6, ...partFill('unspent') }} /> : null}
         </View>
-      ) : (
-        <View accessible accessibilityRole="image" accessibilityLabel={`${name} ${fill.toFixed(1)}% of income, guide ${guide}%`} style={{ height: 6, borderRadius: 9999, backgroundColor: colors['surface-container'] }}>
-          <View style={{ width: `${Math.min(100, fill)}%`, height: 6, borderRadius: 9999, ...partFill(part) }} />
-          <View style={{ position: 'absolute', left: `${guide ?? 0}%`, top: -4, width: 2, height: 14, borderRadius: 1, backgroundColor: colors.secondary }} />
-        </View>
-      )}
+        <View style={{ position: 'absolute', left: `${guide}%`, top: -4, width: 2, height: 14, borderRadius: 1, backgroundColor: colors.secondary }} />
+      </View>
     </>
   );
   const style = {
-    ...(half ? { width: '48.6%' as const } : { flex: 1 }), minWidth: 0, minHeight: 112, gap: 6, borderRadius: radius.md, backgroundColor: colors.surface,
+    ...(phone ? {} : { flex: 1 }), minWidth: 0, minHeight: phone ? 96 : 112, gap: 6, borderRadius: radius.md, backgroundColor: colors.surface,
     borderWidth: pressed ? 2 : 1, borderColor: pressed ? colors.secondary : colors['surface-container-high'], padding: pressed ? 11 : 12,
   } as const;
   if (!onPress) return <View style={style}>{body}</View>;
   return <Pressable accessibilityRole="radio" accessibilityState={{ checked: !!pressed }} onPress={onPress} style={style}>{body}</Pressable>;
 }
 
-/** No income in the month. The current month nudges to add some; a past month just says so. */
+/** No income in the period. The current one nudges to add some; a past one just says so. */
 function EmptyBody({ month, onAdd, phone, past }: { month: Date; onAdd: () => void; phone: boolean; past: boolean }) {
   const name = monthName(month, 'month');
   return (
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: phone ? 8 : 12 }} accessibilityElementsHidden>
-        {[0, 1, 2, 3].map((i) => <View key={i} style={{ ...(phone ? { width: '48.6%' as const } : { flex: 1 }), height: phone ? 72 : 96, borderRadius: radius.md, borderWidth: 2, borderStyle: 'dashed', borderColor: colors['on-surface-variant'] + '55' }} />)}
+        {[0, 1, 2].map((i) => <View key={i} style={{ flex: 1, height: phone ? 72 : 96, borderRadius: radius.md, borderWidth: 2, borderStyle: 'dashed', borderColor: colors['on-surface-variant'] + '55' }} />)}
       </View>
       {past ? (
         <View style={{ alignItems: 'center', paddingTop: phone ? 8 : 24 }}>
-          <Text variant={phone ? 'label-lg' : 'headline-md'} size={phone ? 17 : undefined} align="center">No income logged in {name}</Text>
+          <Text variant={phone ? 'label-lg' : 'headline-md'} size={phone ? 17 : undefined} align="center">No income recorded for {name}</Text>
         </View>
       ) : (
         <>
           <View style={{ alignItems: 'center', gap: phone ? 8 : 10, paddingTop: phone ? 8 : 24, paddingHorizontal: phone ? 8 : 80 }}>
-            <Text variant={phone ? 'label-lg' : 'headline-md'} size={phone ? 17 : undefined} align="center">Log your income to see where it goes</Text>
-            <Text variant="body-md" size={phone ? 14 : 15} tone="muted" align="center">Once {name}’s salary or other income is in, Flowe splits it into Needs, Wants, Invest &amp; save and what’s left.</Text>
+            <Text variant={phone ? 'label-lg' : 'headline-md'} size={phone ? 17 : undefined} align="center">No income recorded</Text>
+            <Text variant="body-md" size={phone ? 14 : 15} tone="muted" align="center">Once {name}’s salary or other income is in, Flowe splits it into Needs, Wants and Investments &amp; savings.</Text>
             {phone ? null : <Button label="Add income" onPress={onAdd} style={{ width: 280, marginTop: 8 }} />}
           </View>
           {phone ? <Button label="Add income" onPress={onAdd} fullWidth style={{ marginTop: 4 }} /> : null}

@@ -5,9 +5,11 @@
  * Pure, so it is unit-tested.
  */
 import { pct1 } from './incomeSplit';
-import type { IncomeSplit, IncomeSplitRow, SplitGroup } from '../types/database.types';
+import { bucketOf } from './splitPeriod';
+import type { IncomeSplit, IncomeSplitRow, SplitGroup, StoredSplitGroup } from '../types/database.types';
 
-export type SplitPart = 'needs' | 'wants' | 'invest' | 'left';
+/** Bar parts: Savings is drawn as money moved ('invest') then the lighter unspent income. */
+export type SplitPart = 'needs' | 'wants' | 'invest' | 'unspent';
 
 export interface BarSegment {
   part: SplitPart;
@@ -22,28 +24,22 @@ export interface SplitBarModel {
   label: string;
 }
 
-const PART_NAME: Record<SplitPart, string> = { needs: 'Needs', wants: 'Wants', invest: 'Investments & savings', left: 'Left over' };
-
 /**
- * The 100% bar. Normally the four parts are % of income. Overspent: Left over
- * is negative, so the bar spans what was used (Needs + Wants + Invest & save)
- * and a line marks income at 100 ÷ used (dl-split-over: 100 ÷ 113 → 88.5%).
+ * The 100% bar: Needs, Wants, Savings moved, Savings (unspent). The parts are
+ * % of income and add up to 100. Overspent: they are % of what went out, and
+ * a line marks where income ran out (income ÷ outflow: 100 ÷ 113 → 88.5%).
  */
 export function splitBar(split: IncomeSplit): SplitBarModel | null {
   const b = split.buckets;
   if (!b) return null;
-  const label = `Income split: ${(['needs', 'wants', 'invest', 'left'] as const).map((p) => `${PART_NAME[p]} ${b[p].pct.toFixed(1)}%`).join(', ')}`;
-  if (b.left.amount < 0) {
-    const used = b.needs.pct + b.wants.pct + b.invest.pct;
-    const parts = (['needs', 'wants', 'invest'] as const).filter((p) => b[p].pct > 0);
-    return {
-      segments: parts.map((p) => ({ part: p, width: Math.round((b[p].pct / used) * 10000) / 100 })),
-      incomeAt: Math.round((100 / used) * 10000) / 100,
-      label,
-    };
-  }
-  const parts = (['needs', 'wants', 'invest', 'left'] as const).filter((p) => b[p].pct > 0);
-  return { segments: parts.map((p) => ({ part: p, width: b[p].pct })), incomeAt: null, label };
+  const savings = b.unspent.amount > 0
+    ? `Investments & savings ${b.invest.pct.toFixed(1)}% (${b.unspent.pct.toFixed(1)}% unspent)`
+    : `Investments & savings ${b.invest.pct.toFixed(1)}%`;
+  const label = `Income split: Needs ${b.needs.pct.toFixed(1)}%, Wants ${b.wants.pct.toFixed(1)}%, ${savings}`;
+  const widths: Record<SplitPart, number> = { needs: b.needs.pct, wants: b.wants.pct, invest: b.saved.pct, unspent: b.unspent.pct };
+  const segments = (['needs', 'wants', 'invest', 'unspent'] as const).filter((p) => widths[p] > 0).map((p) => ({ part: p, width: widths[p] }));
+  const incomeAt = split.state === 'overspent' && split.outflow > 0 ? Math.round((split.income / split.outflow) * 10000) / 100 : null;
+  return { segments, incomeAt, label };
 }
 
 /** A table row's name: the category's label, "Tabung · {name}" or "{asset} top-up". */
@@ -71,10 +67,9 @@ export function rowHref(row: IncomeSplitRow, month: string): string {
   return `/transactions?${q.toString()}`;
 }
 
-/** Group card line: "46.6% of income · guide 50%" / "32.9% of income · not assigned yet" / "−13.0% of income · more than you earned". */
-export function groupNote(part: SplitPart, pct: number, guide?: number): string {
-  if (part === 'left') return `${pct1(pct)} of income · ${pct < 0 ? 'more than you earned' : 'not assigned yet'}`;
-  return `${pct1(pct)} of income · guide ${guide}%`;
+/** Group card line: "46.6% of income · guide 50%"; overspent "61.2% of spending · guide 50%". */
+export function groupNote(pct: number, guide: number, overspent = false): string {
+  return `${pct1(pct)} of ${overspent ? 'spending' : 'income'} · guide ${guide}%`;
 }
 
 export interface GroupCategory {
@@ -85,21 +80,24 @@ export interface GroupCategory {
 }
 
 /**
- * Every expense category for the Edit groups drawer: built-ins, the user's
- * custom expense categories ("(custom)") and any other category that already
- * has a group row (the seeded Groceries / Leisure). Needs, then Wants, then
- * Skip; built-in order, then by name, within each.
+ * Every expense category for the bucket pickers: built-ins, the user's custom
+ * expense categories ("(custom)"), any other category that already has a
+ * group row (the seeded Groceries / Leisure) and any category seen on an
+ * expense (`seen`, e.g. one whose custom category was deleted). No group →
+ * Wants, so nothing is unassigned. Needs, then Wants, then Savings; built-in
+ * order, then by name, within each.
  */
 export function groupCategories(
   builtins: readonly { id: string; name: string }[],
   custom: readonly { name: string }[],
-  groups: Record<string, SplitGroup>,
+  groups: Record<string, StoredSplitGroup>,
+  seen: readonly string[] = [],
 ): GroupCategory[] {
-  const seen = new Map<string, GroupCategory>();
-  builtins.forEach((b) => seen.set(b.id, { category: b.id, label: b.name, custom: false, group: groups[b.id] ?? 'skip' }));
-  custom.forEach((c) => { if (!seen.has(c.name)) seen.set(c.name, { category: c.name, label: `${c.name} (custom)`, custom: true, group: groups[c.name] ?? 'skip' }); });
-  Object.entries(groups).forEach(([cat, g]) => { if (!seen.has(cat)) seen.set(cat, { category: cat, label: cat, custom: false, group: g }); });
-  const order: Record<SplitGroup, number> = { needs: 0, wants: 1, skip: 2 };
+  const out = new Map<string, GroupCategory>();
+  builtins.forEach((b) => out.set(b.id, { category: b.id, label: b.name, custom: false, group: bucketOf(groups[b.id]) }));
+  custom.forEach((c) => { if (!out.has(c.name)) out.set(c.name, { category: c.name, label: `${c.name} (custom)`, custom: true, group: bucketOf(groups[c.name]) }); });
+  [...Object.keys(groups), ...seen].forEach((cat) => { if (!out.has(cat)) out.set(cat, { category: cat, label: cat, custom: false, group: bucketOf(groups[cat]) }); });
+  const order: Record<SplitGroup, number> = { needs: 0, wants: 1, savings: 2 };
   const builtinIndex = (c: string) => { const i = builtins.findIndex((b) => b.id === c); return i === -1 ? builtins.length : i; };
-  return [...seen.values()].sort((a, b) => order[a.group] - order[b.group] || builtinIndex(a.category) - builtinIndex(b.category) || a.label.localeCompare(b.label));
+  return [...out.values()].sort((a, b) => order[a.group] - order[b.group] || builtinIndex(a.category) - builtinIndex(b.category) || a.label.localeCompare(b.label));
 }

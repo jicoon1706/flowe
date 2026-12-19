@@ -6,6 +6,7 @@ import { useIncomeSplit } from '@/src/hooks/useIncomeSplit';
 import { pct1, SPLIT_GROUP_LABEL } from '@/src/lib/incomeSplit';
 import { splitBar } from '@/src/lib/incomeSplitView';
 import { monthKey, monthName } from '@/src/lib/splitMonth';
+import { periodRangeLabel } from '@/src/lib/splitPeriod';
 import { formatRM } from '@/src/lib/money';
 import { Money } from '../ui/Money';
 import { Pressable } from '../ui/Pressable';
@@ -15,7 +16,7 @@ import { PartDot, SplitBar } from './SplitBar';
 
 /**
  * Cashflow · Income split card (mo-cashflow-card, t-mo-cashflow-card): the
- * month's split as a 100% bar and a 2 × 2 legend; See split → /cashflow/split.
+ * period's split as a 100% bar and a three-part legend; See split → /cashflow/split.
  */
 export function IncomeSplitCard({ month, masked = false }: { month: Date; masked?: boolean }) {
   const router = useRouter();
@@ -28,7 +29,7 @@ export function IncomeSplitCard({ month, masked = false }: { month: Date; masked
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <View style={{ gap: 2, flex: 1 }}>
           <Text variant="label-lg">Income split</Text>
-          {data ? <Text variant="label-sm" weight={400} tone="meta">{monthShort} · of {masked ? 'RM •••••' : formatRM(data.income)} income</Text> : null}
+          {data ? <Text variant="label-sm" weight={400} tone="meta">{monthShort} ({periodRangeLabel(data.period)}) · of {masked ? 'RM •••••' : formatRM(data.income)} income</Text> : null}
         </View>
         <Pressable
           accessibilityRole="link"
@@ -42,18 +43,18 @@ export function IncomeSplitCard({ month, masked = false }: { month: Date; masked
       {loading ? (
         <Skeleton width="100%" height={14} />
       ) : error && !data ? (
-        <Pressable accessibilityRole="button" onPress={refresh}><Text variant="body-md" tone="meta">Couldn’t load this month · Try again</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={refresh}><Text variant="body-md" tone="meta">Couldn’t load this period · Try again</Text></Pressable>
       ) : !bar || !data?.buckets ? (
         <View accessibilityElementsHidden style={{ height: 14, borderRadius: 9999, borderWidth: 2, borderStyle: 'dashed', borderColor: colors['on-surface-variant'] + '55' }} />
       ) : (
         <>
           <View style={{ paddingTop: bar.incomeAt !== null ? 22 : 0 }}><SplitBar model={bar} height={14} /></View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, columnGap: 12 }}>
-            {(['needs', 'wants', 'invest', 'left'] as const).map((p) => (
-              <View key={p} style={{ width: '47%', gap: 4 }}>
+            {(['needs', 'wants', 'invest'] as const).map((p) => (
+              <View key={p} style={{ minWidth: '30%', flexGrow: 1, gap: 4 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <PartDot part={p} />
-                  <Text variant="label-sm" weight={600} numberOfLines={1}>{SPLIT_GROUP_LABEL[p]}</Text>
+                  <Text variant="label-sm" weight={600} style={{ flexShrink: 1 }}>{SPLIT_GROUP_LABEL[p]}</Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
                   <Money amount={data.buckets![p].amount} variant="body-md" weight={600} masked={masked} />

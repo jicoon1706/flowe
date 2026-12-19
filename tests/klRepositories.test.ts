@@ -2,7 +2,7 @@
 // the right arguments, and bad targets never leave the client.
 const mockH = {
   rpc: jest.fn(async (..._args: unknown[]) => ({ data: null as unknown, error: null as unknown })),
-  settingsRow: null as Record<string, number> | null,
+  settingsRow: null as Record<string, number | string> | null,
 };
 
 jest.mock('../src/lib/supabase', () => ({
@@ -50,16 +50,26 @@ test('a server error comes back as a Result, not a throw', async () => {
   expect(res).toEqual({ ok: false, error: { code: '23514', message: 'Gold needs grams held above 0', details: undefined, hint: undefined } });
 });
 
-test('fetchSplit and fetchBreakdown read the one server computation', async () => {
-  mockH.rpc.mockResolvedValueOnce({ data: { state: 'empty', income: 0, month: '2026-11-01' }, error: null });
-  const split = await incomeSplitRepository.fetchSplit('2026-11-01');
-  expect(mockH.rpc).toHaveBeenLastCalledWith('income_split', { p_month: '2026-11-01' });
-  expect(split.ok && split.data.state).toBe('empty');
-
+test('fetchBreakdown reads the one server computation', async () => {
   mockH.rpc.mockResolvedValueOnce({ data: { total_assets: 10, total_liabilities: 4, net_worth: 6, groups: [], liabilities: [] }, error: null });
   const nw = await netWorthRepository.fetchBreakdown();
   expect(mockH.rpc).toHaveBeenLastCalledWith('net_worth_breakdown');
   expect(nw.ok && nw.data.net_worth).toBe(6);
+});
+
+test('savePeriodSettings sends Group by and pay day; rejects a bad day locally', async () => {
+  expect((await incomeSplitRepository.savePeriodSettings({ mode: 'pay_cycle', payDay: 28 })).ok).toBe(true);
+  expect(mockH.rpc).toHaveBeenCalledWith('save_income_split_period', { p_mode: 'pay_cycle', p_pay_day: 28 });
+  mockH.rpc.mockClear();
+  expect((await incomeSplitRepository.savePeriodSettings({ mode: 'pay_cycle', payDay: 32 })).ok).toBe(false);
+  expect(mockH.rpc).not.toHaveBeenCalled();
+});
+
+test('fetchSettings defaults to pay cycle on the 25th, and reads saved values', async () => {
+  expect(await incomeSplitRepository.fetchSettings()).toEqual({ ok: true, data: { targets: { needs: 50, wants: 30, invest: 20 }, settings: { mode: 'pay_cycle', payDay: 25 } } });
+  mockH.settingsRow = { split_needs_pct: 50, split_wants_pct: 30, split_invest_pct: 20, split_period_mode: 'calendar', split_pay_day: 28 };
+  const res = await incomeSplitRepository.fetchSettings();
+  expect(res.ok && res.data.settings).toEqual({ mode: 'calendar', payDay: 28 });
 });
 
 test('saveGroups rejects targets that do not add up to 100 without calling the server', async () => {
