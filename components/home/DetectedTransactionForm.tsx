@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { CalendarDays, Landmark, Wallet } from 'lucide-react-native';
 import { expenseCategories, incomeCategories } from '@/constants/categories';
@@ -48,15 +48,22 @@ export function DetectedTransactionForm({ visible, detected, accounts, onSave, o
   const [picker, setPicker] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
 
+  // Seed from the alert once per detection per opening. The queue is re-read on
+  // every capture event and foreground, and each pass hands back a *new* object
+  // for the same capture; re-seeding on that wiped whatever the user had changed
+  // (type, name, category, account) and Confirm saved the original values.
+  const seededId = useRef<string | null>(null);
   useEffect(() => {
-    if (!detected) return;
+    if (!visible) { seededId.current = null; return; }
+    if (!detected || seededId.current === detected.id) return;
+    seededId.current = detected.id;
     const n = detected.suggestedName ?? detected.parsed.merchant ?? '';
     setName(n);
     setType(detected.parsed.type);
     setAccountId(detected.accountId ?? '');
     setCategory(detected.parsed.type === 'expense' ? merchantCategory(n) ?? 'food' : 'salary');
     setShowErrors(false);
-  }, [detected]);
+  }, [visible, detected]);
 
   const options = useMemo(
     () => categoryOptions(type === 'expense' ? expenseCategories : incomeCategories, [], type),

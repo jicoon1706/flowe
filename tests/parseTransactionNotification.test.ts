@@ -32,14 +32,14 @@ describe('parseTransactionNotification', () => {
 
   it('treats a credit alert as income', () => {
     const result = parseTransactionNotification(
-      raw('com.cimb.octo', 'Credit Alert', 'MYR 3,200.00 has been credited to your account')
+      raw('com.cimb.cimbocto', 'Credit Alert', 'MYR 3,200.00 has been credited to your account')
     );
     expect(result).toMatchObject({ amount: 3200, type: 'income', bankId: 'cimb' });
   });
 
   it('parses thousands separators and trailing currency', () => {
     expect(
-      parseTransactionNotification(raw('com.cimb.octo', 'Alert', '1,250.75 MYR was debited'))
+      parseTransactionNotification(raw('com.cimb.cimbocto', 'Alert', '1,250.75 MYR was debited'))
     ).toMatchObject({ amount: 1250.75, type: 'expense' });
   });
 
@@ -94,7 +94,7 @@ describe('parseTransactionNotification', () => {
   it('ignores reminders about money that has not moved', () => {
     expect(
       parseTransactionNotification(
-        raw('com.cimb.octo', 'Card statement', 'Your minimum payment of RM 150.00 is due on 15/09/2026')
+        raw('com.cimb.cimbocto', 'Card statement', 'Your minimum payment of RM 150.00 is due on 15/09/2026')
       )
     ).toBeNull();
     expect(
@@ -162,7 +162,7 @@ describe('parseTransactionNotification', () => {
     // Balance first — the amount read must still be the movement.
     expect(
       parseTransactionNotification(
-        raw('com.cimb.octo', 'Alert', 'Avail Bal RM 950.00 after RM 50.00 debited at 99 SPEEDMART')
+        raw('com.cimb.cimbocto', 'Alert', 'Avail Bal RM 950.00 after RM 50.00 debited at 99 SPEEDMART')
       )
     ).toMatchObject({ amount: 50, type: 'expense' });
     expect(
@@ -177,7 +177,7 @@ describe('parseTransactionNotification', () => {
       parseTransactionNotification(raw('com.maybank2u.life', 'Balance', 'Your available balance is RM 42.10'))
     ).toBeNull();
     expect(
-      parseTransactionNotification(raw('com.cimb.octo', 'Card', 'Outstanding balance: RM 1,500.00'))
+      parseTransactionNotification(raw('com.cimb.cimbocto', 'Card', 'Outstanding balance: RM 1,500.00'))
     ).toBeNull();
   });
 
@@ -194,7 +194,7 @@ describe('parseTransactionNotification', () => {
   it('keeps a debit alert that mentions reward points', () => {
     expect(
       parseTransactionNotification(
-        raw('com.cimb.octo', 'Card Alert', 'RM 120.00 charged to card ****4321 at LOTUS. You earned 12 reward points')
+        raw('com.cimb.cimbocto', 'Card Alert', 'RM 120.00 charged to card ****4321 at LOTUS. You earned 12 reward points')
       )
     ).toMatchObject({ amount: 120, type: 'expense', accountLast4: '4321' });
   });

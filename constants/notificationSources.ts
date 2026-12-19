@@ -16,7 +16,9 @@ export const NOTIFICATION_SOURCES: NotificationSource[] = [
   { packageId: 'com.maybank2u.life', label: 'Maybank MAE', bankId: 'maybank' },
   { packageId: 'com.maybank2u.m2umobile', label: 'Maybank2u', bankId: 'maybank' },
   { packageId: 'com.cimb.cimbclicks', label: 'CIMB Clicks', bankId: 'cimb' },
-  { packageId: 'com.cimb.octo', label: 'CIMB OCTO', bankId: 'cimb' },
+  // Google Play id of "CIMB OCTO MY". It was listed as 'com.cimb.octo', which
+  // isn't an app, so the listener never matched a single CIMB alert.
+  { packageId: 'com.cimb.cimbocto', label: 'CIMB OCTO', bankId: 'cimb' },
   { packageId: 'com.pbb.pbengine', label: 'PB engage MY', bankId: 'public' },
   { packageId: 'com.rhbgroup.mobilebanking', label: 'RHB Mobile Banking', bankId: 'rhb' },
   { packageId: 'com.hlb.connect', label: 'HLB Connect', bankId: 'hong-leong' },
@@ -33,6 +35,15 @@ export const NOTIFICATION_SOURCES: NotificationSource[] = [
 // There is no "watch everything" default: an app the user holds no account
 // with can only produce detections they can't file, so Settings → Auto-detect
 // seeds the watch list from the apps that actually map to one of their accounts.
+
+/**
+ * Package ids that were listed wrongly, mapped to the real one. A watch list
+ * saved on the phone still holds the old id; Settings → Auto-detect swaps it
+ * so the user doesn't have to re-toggle the app.
+ */
+export const RENAMED_PACKAGES: Record<string, string> = {
+  'com.cimb.octo': 'com.cimb.cimbocto',
+};
 
 export function sourceForPackage(packageId: string): NotificationSource | undefined {
   return NOTIFICATION_SOURCES.find((s) => s.packageId === packageId);

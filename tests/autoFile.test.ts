@@ -69,7 +69,7 @@ describe('auto-file decision', () => {
 
   it('keeps a confirmed credit alert as income', () => {
     const item = toDetected(
-      capture({ packageName: 'com.cimb.octo', title: 'Credit Alert', text: 'MYR 3,200.00 has been credited to your account ending 1234', chosenType: 'confirm' }),
+      capture({ packageName: 'com.cimb.cimbocto', title: 'Credit Alert', text: 'MYR 3,200.00 has been credited to your account ending 1234', chosenType: 'confirm' }),
       [maybank],
       {}
     )!;
@@ -103,7 +103,7 @@ describe('auto-file decision', () => {
 
   it('files income without a category', () => {
     const item = toDetected(
-      capture({ packageName: 'com.cimb.octo', title: 'Credit Alert', text: 'MYR 3,200.00 has been credited to your account ending 1234', chosenType: 'income', chosenName: 'Salary' }),
+      capture({ packageName: 'com.cimb.cimbocto', title: 'Credit Alert', text: 'MYR 3,200.00 has been credited to your account ending 1234', chosenType: 'income', chosenName: 'Salary' }),
       [maybank],
       {}
     )!;

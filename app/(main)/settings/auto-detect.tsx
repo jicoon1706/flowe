@@ -3,7 +3,7 @@ import { AppState, Platform, Pressable, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { BellRing, Check, Landmark, Plus, Shield, Smartphone, Wallet } from 'lucide-react-native';
 import { colors, radius } from '@/theme/tokens';
-import { NOTIFICATION_SOURCES, type NotificationSource } from '@/constants/notificationSources';
+import { NOTIFICATION_SOURCES, RENAMED_PACKAGES, type NotificationSource } from '@/constants/notificationSources';
 import { institutionDomain } from '@/constants/institutionDomains';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
 import { Button } from '@/components/ui/Button';
@@ -73,10 +73,11 @@ export default function AutoDetectScreen() {
   useEffect(() => {
     if (!FloweNotifications.isAvailable || !loaded) return;
     const ids = usable.map((s) => s.packageId);
-    const current = FloweNotifications.getWatchedPackages();
-    const next = current.length === 0 && !seeded.current ? ids : current.filter((p) => ids.includes(p));
+    const stored = FloweNotifications.getWatchedPackages();
+    const current = stored.map((p) => RENAMED_PACKAGES[p] ?? p);
+    const next = stored.length === 0 && !seeded.current ? ids : current.filter((p) => ids.includes(p));
     seeded.current = true;
-    if (next.join() !== current.join()) FloweNotifications.setWatchedPackages(next);
+    if (next.join() !== stored.join()) FloweNotifications.setWatchedPackages(next);
     setWatched(next);
     if (!ids.length && FloweNotifications.isEnabled()) { FloweNotifications.setEnabled(false); setEnabled(false); }
   }, [loaded, usable]);
